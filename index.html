@@ -88,6 +88,7 @@ nav button.on{color:#059F02;border-top:3px solid #059F02}
 .prog{height:8px;background:#E3EAE2;border-radius:4px;overflow:hidden;margin-top:8px}.prog div{height:100%;background:#059F02;width:0}
 table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px 4px;border-bottom:1px solid #EEF2ED;text-align:left}
 #carregando{text-align:center;padding:40px;color:#666665}
+.zap{background:#25D366!important;border-color:#1EAE53!important;color:#fff!important;text-decoration:none;display:inline-block;text-align:center;font-weight:700}a.big.zap{display:block;box-sizing:border-box;margin-top:8px}.cnpj b{color:#084308}
 </style>
 </head>
 <body>
@@ -241,6 +242,14 @@ async function carregar(aba) {
 const meusUsos = () => D.usos.filter((u) => u.por === D.eu.login && !u.devolucao);
 const veic = (id) => D.veiculos[id] || {};
 const nomeV = (v) => v.placa + (v.modelo ? ' · ' + v.modelo : '') + (v.cor ? ' ' + v.cor : '');
+// contrato (CNPJ) do carro e atendimento da locadora pelo WhatsApp
+const empV = (v) => ((D.empresas || {})[v.cnpj] || null);
+const locV = (v) => { const n = String(v.locadora || '').toLowerCase(), L = D.locadoras || {}; return Object.keys(L).map((k) => L[k]).find((x) => n.includes(x.nome.toLowerCase())) || null; };
+const zapV = (v) => { const l = locV(v); if (!l) return ''; const e = empV(v);
+  const txt = 'Olá! Sou da KS Irrigações' + (e ? ' (' + e.nome + ', CNPJ ' + e.cnpj + ')' : '') + ' e preciso de atendimento para o veículo placa ' + v.placa + (v.modelo ? ', ' + v.modelo : '') + '.';
+  return 'https://wa.me/' + l.zap + '?text=' + encodeURIComponent(txt); };
+const contratoTxt = (v) => { const e = empV(v); return e ? '<div class="st cnpj">Contrato: <b>' + esc(e.nome) + '</b> · CNPJ <b>' + esc(e.cnpj) + '</b></div>' : ''; };
+const zapBtn = (v, grande) => { const u = zapV(v), l = locV(v); return u ? '<a class="' + (grande ? 'big zap' : 'btn zap') + '" target="_blank" rel="noopener" href="' + esc(u) + '">💬 WhatsApp ' + esc(l.nome) + ' · ' + esc(l.tel) + '</a>' : ''; };
 function render() { ({ inicio: tInicio, carros: tCarros, hist: tHist, onde: tOnde, multas: tMultas, avarias: tAvarias, cad: tCad })[ABA](); }
 
 // ---------- início
@@ -248,7 +257,7 @@ function tInicio() {
   const meus = meusUsos(), fixos = Object.values(D.veiculos).filter((v) => v.ativo !== false && v.fixoCom === D.eu.login);
   let h = '<h2>Olá, ' + esc(D.eu.nome) + '</h2>';
   meus.forEach((u) => { const v = veic(u.veic); h += '<div class="cx dest"><div class="st">Você está com</div><div style="font-size:20px;font-weight:800">' + esc(nomeV(v)) + '</div><div class="st">Desde ' + dt(u.retirada.em) + ' · km ' + km(u.retirada.km) + (u.retirada.destino ? ' · ' + esc(u.retirada.destino) : '') + '</div>' +
-    revTxt(v, true) + (['perto', 'vencida'].includes(revInfo(v).st) ? '<div class="st">O gestor da frota já recebeu o aviso por e-mail.</div>' : '') + '<button class="big" data-dev="' + u.id + '">Devolver este carro</button><div class="lin"><button class="btn" data-chk="' + u.veic + '">Checagem semanal</button><button class="btn ver" data-av="' + u.veic + '">Avisar problema</button></div></div>'; });
+    contratoTxt(v) + revTxt(v, true) + (['perto', 'vencida'].includes(revInfo(v).st) ? '<div class="st">O gestor da frota já recebeu o aviso por e-mail.</div>' : '') + '<button class="big" data-dev="' + u.id + '">Devolver este carro</button><div class="lin"><button class="btn" data-chk="' + u.veic + '">Checagem semanal</button><button class="btn ver" data-av="' + u.veic + '">Avisar problema</button></div>' + (zapV(v) ? '<div class="st" style="margin-top:8px">Pneu, guincho, pane ou batida: fale direto com a locadora.</div>' + zapBtn(v, true) : '') + '</div>'; });
   const minhasMultas = D.multas.filter((m) => m.condutor === D.eu.login && !/Abonada|Paga pela empresa|Pago pelo condutor|Descontado/.test(m.status));
   if (minhasMultas.length) h += '<div class="cx alerta"><b>Você tem ' + minhasMultas.length + ' multa(s) em aberto.</b> Veja em Histórico.</div>';
   h += '<button class="big' + (meus.length ? ' sec' : '') + '" id="b-ret">Retirar um carro</button>';
@@ -269,10 +278,10 @@ function listaCarros(clicavel) {
   if (!vs.length) return '<div class="cx">Nenhum carro cadastrado ainda.' + (D.gestor ? ' Cadastre na aba Cadastro.' : ' Peça ao gestor da frota.') + '</div>';
   return '<div class="cx">' + vs.map((v) => { const u = D.emUso[v.id], fx = v.fixoCom ? ' · fixo: ' + esc(((D.usuarios || []).find((x) => x.login === v.fixoCom) || {}).nome || v.fixoCom) : '';
     return '<div class="item"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div><b>' + esc(nomeV(v)) + '</b><div class="st">' + esc(v.tipo || '') + (v.locadora ? ' ' + esc(v.locadora) : '') + ' · km ' + km(v.kmAtual) + fx + '</div>' +
-      revTxt(v, true) +
+      contratoTxt(v) + revTxt(v, true) +
       (avsDe(v.id).length ? '<div class="st am">⚠ ' + avsDe(v.id).length + ' avaria(s) já registrada(s)</div>' : '') +
       (u ? '<div class="am">Com ' + esc(u.nome) + ' desde ' + dt(u.desde) + (u.destino ? ' · ' + esc(u.destino) : '') + '</div>' : '<div class="ok">Livre</div>') + '</div>' +
-      (clicavel && !u ? '<button class="btn pri" data-ret="' + v.id + '">Retirar</button>' : '') + '</div></div>'; }).join('') + '</div>';
+      (clicavel && !u ? '<button class="btn pri" data-ret="' + v.id + '">Retirar</button>' : '') + '</div>' + (zapV(v) ? '<div style="margin-top:6px">' + zapBtn(v) + '</div>' : '') + '</div>'; }).join('') + '</div>';
 }
 function revInfo(v) { const iv = Number(v.revIntervalo) || 10000, k = Number(v.kmAtual) || 0;
   if (!(k > 0)) return { st: 'semkm', iv };
@@ -366,7 +375,8 @@ function tCheck(id) {
 function tAvaria(id) {
   const v = veic(id), fotos = {};
   tela('<h2>Avisar problema · ' + esc(v.placa) + '</h2><form id="f" class="cx"><label>O que aconteceu? *</label><textarea name="desc" placeholder="Ex.: pneu furado, luz do óleo acesa, batida leve no para-choque"></textarea>' + blocoFotos([['foto', 'Foto']]) +
-    '<div class="erro"></div><button class="big">Enviar aviso</button><button type="button" class="big sec" id="volta">Cancelar</button></form>');
+    '<div class="erro"></div><button class="big">Enviar aviso</button><button type="button" class="big sec" id="volta">Cancelar</button></form>' +
+    (zapV(v) ? '<div class="cx"><b>Precisa de guincho, troca de pneu ou socorro?</b><div class="st">Chame a locadora pelo WhatsApp. A mensagem já vai com a placa e o CNPJ do contrato.</div>' + contratoTxt(v) + zapBtn(v, true) + '</div>' : ''));
   const f = $('#f'); ligarFotos(f, fotos, v.placa + '_avaria'); $('#volta').onclick = render;
   f.onsubmit = async (e) => { e.preventDefault(); const er = $('.erro', f), b = $('.big', f); if (!f.desc.value.trim()) { er.textContent = 'Descreva o problema.'; return; }
     b.disabled = true; b.textContent = 'Enviando…';
@@ -478,13 +488,14 @@ function tCad(editId) {
     '<label>Placa *</label><input name="placa" value="' + esc(v.placa || '') + '"' + (editId ? ' readonly' : '') + ' placeholder="ABC1D23"><label>Modelo</label><input name="modelo" value="' + esc(v.modelo || '') + '" placeholder="Ex.: Strada cabine dupla"><label>Cor</label><input name="cor" value="' + esc(v.cor || '') + '">' +
     '<label>Tipo</label><select name="tipo">' + ['Alugado', 'Próprio'].map((t) => '<option' + (t === v.tipo ? ' selected' : '') + '>' + t + '</option>').join('') + '</select><label>Locadora</label><input name="locadora" value="' + esc(v.locadora || '') + '" placeholder="Ex.: Localiza">' +
     '<label>Loja</label><select name="loja">' + ['MG', 'RO', 'ES'].map((t) => '<option' + (t === (v.loja || 'MG') ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' +
+    '<label>Contrato no CNPJ de</label><select name="cnpj">' + Object.keys(D.empresas || {}).map((k) => '<option value="' + k + '"' + (k === (v.cnpj || 'ES') ? ' selected' : '') + '>' + esc(D.empresas[k].nome) + ' · ' + esc(D.empresas[k].cnpj) + '</option>').join('') + '</select>' +
     '<label>Fica fixo com (responsável)</label><select name="fixoCom"><option value="">Ninguém (carro rotativo)</option>' + us.map((u) => '<option value="' + esc(u.login) + '"' + (u.login === v.fixoCom ? ' selected' : '') + '>' + esc(u.nome) + ' · ' + esc(u.perfil) + '</option>').join('') + '</select>' +
     '<label>Frente de montagem</label><input name="frente" value="' + esc(v.frente || '') + '" placeholder="Ex.: Frente 1 – Plantar"><label>Quilometragem atual</label><input name="kmAtual" inputmode="numeric" value="' + esc(v.kmAtual || '') + '">' +
     '<div class="lin"><div style="flex:1"><label>Revisão a cada (km)</label><input name="revIntervalo" inputmode="numeric" value="' + esc(v.revIntervalo || 10000) + '"></div><div style="flex:1"><label>Km da última revisão</label><input name="revUltimaKm" inputmode="numeric" value="' + esc(v.revUltimaKm == null ? '' : v.revUltimaKm) + '" placeholder="Se não souber, deixe vazio"></div></div>' +
     '<div class="st">Sem a última revisão, o app considera os múltiplos de 10.000 km (10, 20, 30 mil…). O aviso por e-mail sai quando faltar 1.000 km e de novo se passar.</div>' +
     '<label class="ck"><input type="checkbox" name="ativo"' + (v.ativo === false ? '' : ' checked') + '> Em uso pela empresa (desmarque quando devolver à locadora)</label><label>Observações</label><textarea name="obs">' + esc(v.obs || '') + '</textarea>' +
     '<div class="erro"></div><button class="big">' + (editId ? 'Salvar' : 'Cadastrar carro') + '</button>' + (editId ? '<button type="button" class="big sec" id="novo">Novo carro</button>' : '') + '</form></div>' +
-    '<h3>Carros cadastrados</h3><div class="cx">' + (Object.values(D.veiculos).sort((a, b) => a.placa.localeCompare(b.placa)).map((x) => '<div class="item"><b>' + esc(nomeV(x)) + '</b>' + (x.ativo === false ? ' <span class="tag vm">fora</span>' : '') + ' <button class="btn" data-ed="' + x.id + '">Editar</button><div class="st">' + esc(x.tipo || '') + ' ' + esc(x.locadora || '') + ' · ' + esc(x.loja || '') + (x.frente ? ' · ' + esc(x.frente) : '') + '</div>' + revTxt(x) + (x.revUltimaKm ? '<div class="st">Última revisão: ' + km(x.revUltimaKm) + ' km' + (x.revUltimaData ? ' em ' + esc(x.revUltimaData.split('-').reverse().join('/')) : '') + '</div>' : '') + ' <button class="btn" data-rev="' + x.id + '">Revisão feita</button></div>').join('') || 'Nenhum.') + '</div>' +
+    '<h3>Carros cadastrados</h3><div class="cx">' + (Object.values(D.veiculos).sort((a, b) => a.placa.localeCompare(b.placa)).map((x) => '<div class="item"><b>' + esc(nomeV(x)) + '</b>' + (x.ativo === false ? ' <span class="tag vm">fora</span>' : '') + ' <button class="btn" data-ed="' + x.id + '">Editar</button><div class="st">' + esc(x.tipo || '') + ' ' + esc(x.locadora || '') + ' · ' + esc(x.loja || '') + (empV(x) ? ' · contrato ' + esc(x.cnpj) + ' (' + esc(empV(x).cnpj) + ')' : '') + (x.frente ? ' · ' + esc(x.frente) : '') + '</div>' + revTxt(x) + (x.revUltimaKm ? '<div class="st">Última revisão: ' + km(x.revUltimaKm) + ' km' + (x.revUltimaData ? ' em ' + esc(x.revUltimaData.split('-').reverse().join('/')) : '') + '</div>' : '') + ' <button class="btn" data-rev="' + x.id + '">Revisão feita</button></div>').join('') || 'Nenhum.') + '</div>' +
     '<h3>Avisos de revisão por e-mail</h3><div class="cx"><form id="fe"><label>E-mails que recebem os avisos (separe por vírgula)</label><input name="emails" value="' + esc((D.cfg || {}).emails || '') + '"><div class="erro"></div><button class="big sec">Salvar e-mails</button></form></div>' +
     ((D.revisoes || []).length ? '<h3>Revisões feitas</h3><div class="cx">' + D.revisoes.slice().sort((a, b) => b.em.localeCompare(a.em)).map((r) => '<div class="item"><b>' + esc(r.placa) + '</b> · ' + km(r.km) + ' km · ' + esc((r.data || '').split('-').reverse().join('/')) + (r.onde ? ' · ' + esc(r.onde) : '') + '<div class="st">Lançada por ' + esc(r.por) + (r.obs ? ' · ' + esc(r.obs) : '') + '</div></div>').join('') + '</div>' : '') +
     '<div class="st">Para dar acesso a um montador: na plataforma, botão Usuários, crie o usuário com o perfil Montador e mande a senha provisória.</div>');
@@ -492,7 +503,7 @@ function tCad(editId) {
   $$('[data-ed]').forEach((b) => { b.onclick = () => tCad(b.dataset.ed); });
   $$('[data-rev]').forEach((b) => { b.onclick = () => revFeita(b.dataset.rev, 'cad'); });
   const fe = $('#fe'); fe.onsubmit = async (e) => { e.preventDefault(); try { const r = JSON.parse(await api('api_frotaConfig', fe.emails.value)); await carregar('cad'); aviso('Avisos vão para: ' + r.emails); } catch (x) { $('.erro', fe).textContent = msgErro(x); } };
-  f.onsubmit = async (e) => { e.preventDefault(); try { await api('api_frotaVeiculo', JSON.stringify({ id: editId || '', placa: f.placa.value, modelo: f.modelo.value, cor: f.cor.value, tipo: f.tipo.value, locadora: f.locadora.value, loja: f.loja.value, fixoCom: f.fixoCom.value, frente: f.frente.value, kmAtual: f.kmAtual.value, revIntervalo: f.revIntervalo.value, revUltimaKm: f.revUltimaKm.value, ativo: f.ativo.checked, obs: f.obs.value })); await carregar('cad'); aviso('Carro salvo.'); } catch (x) { $('.erro', f).textContent = msgErro(x); } };
+  f.onsubmit = async (e) => { e.preventDefault(); try { await api('api_frotaVeiculo', JSON.stringify({ id: editId || '', placa: f.placa.value, modelo: f.modelo.value, cor: f.cor.value, tipo: f.tipo.value, locadora: f.locadora.value, loja: f.loja.value, cnpj: f.cnpj ? f.cnpj.value : '', fixoCom: f.fixoCom.value, frente: f.frente.value, kmAtual: f.kmAtual.value, revIntervalo: f.revIntervalo.value, revUltimaKm: f.revUltimaKm.value, ativo: f.ativo.checked, obs: f.obs.value })); await carregar('cad'); aviso('Carro salvo.'); } catch (x) { $('.erro', f).textContent = msgErro(x); } };
 }
 
 // ---------- partida
